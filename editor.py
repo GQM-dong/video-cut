@@ -38,13 +38,14 @@ class Studio:
         key, p = self.current
         if p is None:
             return dict(job=self.job)
-        return dict(job=self.job, key=key, info=p.info, rate=p.rate, anchor=p.anchor, views=p.views)
+        return dict(job=self.job, key=key, info=p.info, rate=p.rate, anchor=p.anchor, views=p.views,
+                    quality=getattr(p, 'quality', 'off'))
 
     def progress(self, message, percent=None):
         self.job = dict(stage="running", message=message, percent=percent)
 
     def receive(self, stream, length, mode):
-        if mode not in {"full", "close", "both", "edit"}:
+        if not re.fullmatch(r"(?:(?:fast|detail)-(?:full|close|both|edit|single)|full|close|both|edit)", mode):
             raise ValueError("请选择导出方式")
         if length < 12:
             raise ValueError("视频文件为空或不完整")
@@ -73,18 +74,28 @@ class Studio:
             path.unlink(missing_ok=True)
             raise
 
+    def export_ai(self, project, views):
+        try:
+            folder = project.save(views, self.progress)
+            self.job = dict(stage="exported", count=len(views), folder=str(folder))
+        except Exception as exc:
+            self.job = dict(stage="error", message=f"增强失败 · {str(exc)[:240]}")
+        finally:
+            self.lock.release()
+
     def process(self, key, path, mode):
         result = dict(stage="error")
         try:
             self.progress("正在读取视频")
             project = self.build(path, mode, self.progress)
-            if mode == "edit":
+            editing = mode.endswith("edit")
+            if editing:
                 result = dict(stage="ready", message="分析完成，可以调整取景")
             else:
                 folder = project.save(project.views, self.progress)
                 result = dict(stage="done", count=len(project.views), folder=str(folder))
             previous_key, _ = self.current
-            self.current = key, project if mode == "edit" else None
+            self.current = key, project if editing else None
             # A CLI-provided original is never inside the private session directory.
             (self.root / (previous_key + ".mp4")).unlink(missing_ok=True)
         except ValueError as exc:
@@ -200,6 +211,7 @@ def make_server(studio):
                 choices = json.loads(self.rfile.read(length))
                 if not studio.lock.acquire(False):
                     raise BlockingIOError("已有视频正在处理")
+                delegated = False
                 try:
                     key, project = studio.current
                     if not project or route not in ("plan/" + key, "export/" + key):
@@ -211,10 +223,16 @@ def make_server(studio):
                     updated = project.prepare(choices)
                     if route.startswith("plan/"):
                         return self.reply(dict(views=updated))
+                    if getattr(project, "quality", "off") != "off":
+                        studio.progress("正在准备 AI 增强")
+                        threading.Thread(target=studio.export_ai, args=(project, updated), daemon=False).start()
+                        delegated = True
+                        return self.reply(dict(accepted=True), code=202)
                     folder = project.save(updated)
                     return self.reply(dict(folder=str(folder)))
                 finally:
-                    studio.lock.release()
+                    if not delegated:
+                        studio.lock.release()
             except BlockingIOError as exc:
                 self.reply(dict(error=str(exc)), code=409)
             except (ValueError, KeyError, TypeError, IndexError, OSError, subprocess.CalledProcessError) as exc:

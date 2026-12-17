@@ -18,6 +18,8 @@ contents="$bundle/Contents"
 mkdir -p "$contents"/{MacOS,Resources}
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx13.0" -O Launcher.swift -o "$contents/MacOS/DanceFancam"
 cp run analysis.py camera.py editor.py editor.html export.py fancam.py "$contents/Resources/"
+mkdir "$contents/Resources/enhance"
+cp enhance/*.py "$contents/Resources/enhance/"
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

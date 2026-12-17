@@ -27,7 +27,7 @@ button:hover{filter:brightness(1.15)}button:disabled{opacity:.55;cursor:wait}
 #drop small{display:block;margin-top:4px}
 #drop.drag{border-color:var(--green);background:#253021}
 #choose{padding:9px 24px;margin-top:6px}
-#format{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#252825;color:var(--ink);font:inherit}
+#format,#quality{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#252825;color:var(--ink);font:inherit}
 #importer label{margin:0}
 #notice{margin-top:22px;overflow-wrap:anywhere;color:var(--green)}
 #notice[data-error=true]{color:#ffbda7}
@@ -56,7 +56,7 @@ footer{border-top:1px solid var(--line);padding-top:18px;margin-top:24px}
   <h1>群舞直拍</h1>
   <p id="reason" role="status">正在连接本机取景服务…</p>
   <div id="instructions" hidden>
-    <p>请双击桌面的 <strong>群舞直拍.app</strong>，在新打开的页面选择或拖入视频。处理期间请保持应用运行。</p>
+    <p>Windows 请双击 <strong>start-windows.cmd</strong>，Mac 请双击 <strong>群舞直拍.app</strong>，在新打开的页面选择或拖入视频。处理期间请保持应用运行。</p>
   </div>
 </main>
 <main id="importer" hidden>
@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--line);padding-top:18px;margin-top:24px}
     <svg aria-hidden="true" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 16V8h9m22 0h9v8M4 32v8h9m22 0h9v-8M24 33V15m-7 7 7-7 7 7"/>
     </svg>
-    <div><h2>将群舞视频拖到这里</h2><small>支持 MP4、MOV、M4V，每次处理一个视频</small></div>
+    <div><h2>将群舞视频或个人直拍拖到这里</h2><small>支持 MP4、MOV、M4V，每次处理一个视频</small></div>
     <input id="file" type="file" accept=".mp4,.mov,.m4v,video/mp4,video/quicktime,video/x-m4v" hidden>
     <button id="choose" type="button">选择视频</button>
   </section>
@@ -75,9 +75,19 @@ footer{border-top:1px solid var(--line);padding-top:18px;margin-top:24px}
         <option value="both">全身 + 近景</option>
         <option value="full">仅全身 · 3:4</option>
         <option value="close">仅近景 · 9:16</option>
+        <option value="single">增强已有个人直拍</option>
         <option value="edit">手动调整后导出</option>
       </select>
     </label>
+    <label for="quality">AI 超分
+      <select id="quality">
+        <option value="off">关闭</option>
+        <option value="fast">快速 · 2 倍</option>
+        <option value="detail">精细 · 多帧 2 倍</option>
+      </select>
+    </label>
+  </div>
+  <div style="margin-top:14px">
     <small id="hint">选片后自动按人导出到桌面，原片不变。</small>
   </div>
   <p id="notice" role="status"></p>
@@ -132,7 +142,7 @@ async function request(url,body,binary=false){
     }
     r=await fetch(url,options);
   }catch{
-    throw Error('无法连接本机服务。请重新打开桌面的「群舞直拍.app」。');
+    throw Error('无法连接本机服务。请重新打开 start-windows.cmd 或群舞直拍.app。');
   }
   if(!r.headers.get('content-type')?.includes('application/json')){
     throw Error('当前地址无法连接本机取景服务。');
@@ -201,7 +211,8 @@ $('save').onclick=async()=>{
   saving=true;video.pause();counts();lockInput(true);$('status').textContent='正在保存直拍…';
   try{
     const result=await request('export/'+state.key,state.views.filter(v=>v.enabled).map(settings));
-    $('status').textContent='已保存到 '+result.folder;
+    if(result.accepted)await follow(await request('status'));
+    else $('status').textContent='已保存到 '+result.folder;
   }catch(e){$('status').textContent='导出失败 · '+e.message}
   finally{saving=false;counts();lockInput(false)}
 };
@@ -211,6 +222,7 @@ function initEditor(data){
   $('status').textContent='';
   const {width,height,duration}=state.info;
   $('meta').textContent=width+' × '+height+'   /   '+duration.toFixed(1)+' 秒   /   本机处理';
+  if(state.quality && state.quality!=='off')$('meta').textContent+=state.quality==='detail'?' · 精细多帧增强':' · 快速增强';
   for(const v of state.views)v.enabled=true;
   for(const m of new Set(state.views.map(v=>v.mode))){
     const btn=document.createElement('button');btn.value=m;btn.textContent=names[m];btn.onclick=()=>switchMode(m);$('modes').append(btn);
@@ -242,7 +254,7 @@ function clearEditor(){
 }
 function lockInput(locked){
   busy=locked;
-  for(const id of ['file','format','choose'])$(id).disabled=locked;
+  for(const id of ['file','format','quality','choose'])$(id).disabled=locked;
   $('editor').inert=locked;
   $('choose').textContent=locked?'处理中…':'选择视频';
   $('meter').hidden=!locked;
@@ -264,6 +276,9 @@ async function follow(job,fileName=''){
   if(job.stage==='done'){
     clearEditor();
     notice('处理完成，已保存 '+job.count+' 条直拍到 '+job.folder);
+  }else if(job.stage==='exported'){
+    $('status').textContent='已保存 '+job.count+' 条增强直拍到 '+job.folder;
+    notice('处理完成');
   }else if(job.stage==='ready'){
     const data=await request('state');
     clearEditor();
@@ -280,7 +295,10 @@ async function importVideo(files){
   if(state)video.pause();
   notice('正在导入 '+file.name);
   try{
-    await request('import/'+$('format').value,file,true);
+    const quality=$('quality').value||'off';
+    const mode=$('format').value;
+    if(mode==='single'&&quality==='off')throw Error('请选择快速或精细增强。');
+    await request('import/'+(quality==='off'?'':quality+'-')+mode,file,true);
     await follow(await request('status'),file.name+' · ');
   }catch(e){notice(e.message,true)}
   finally{lockInput(false)}
@@ -291,7 +309,13 @@ async function start(){
   $('launch').hidden=true;
   $('importer').hidden=false;
   $('choose').onclick=()=>$('file').click();
-  $('format').onchange=()=>{$('hint').textContent=$('format').value==='edit'?'分析完成后，可调整取景并勾选镜头。':'选片后自动按人导出到桌面，原片不变。'};
+  $('format').onchange=$('quality').onchange=()=>{
+    const mode=$('format').value;
+    if(mode==='single'&&$('quality').value==='off')$('quality').value='detail';
+    const ai=$('quality').value!=='off';
+    const action=mode==='single'?'保留整幅画面，直接增强。':mode==='edit'?'分析后可勾选镜头，画质设置在导入时生效。':'选片后自动按人导出到桌面。';
+    $('hint').textContent=action+(ai?'逐条增强，保留帧率和原声。仅支持 SDR，精细模式耗时较长。':'原片不变。');
+  };
   $('file').onchange=()=>{
     const files=Array.from($('file').files);
     $('file').value='';

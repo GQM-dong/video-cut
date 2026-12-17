@@ -62,6 +62,22 @@ def detect(raw, model, name, scale, width, height):
     return people
 
 
+def pose_model(cuda=False):
+    if cuda:
+        import torch  # Load PyTorch's CUDA and cuDNN libraries before ONNX Runtime.
+    import onnxruntime as ort
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = min(os.cpu_count() or 4, 4)
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    providers = ["CPUExecutionProvider"]
+    if cuda and "CUDAExecutionProvider" in ort.get_available_providers():
+        providers.insert(0, "CUDAExecutionProvider")
+    model = ort.InferenceSession(str(CACHE / "rtmo-m.onnx"), options, providers=providers)
+    if cuda and "CUDAExecutionProvider" not in model.get_providers():
+        print("姿态估计使用 CPU，超分仍使用 CUDA", flush=True)
+    return model
+
+
 def analyze(source, info, rate, refresh=False, progress=None):
     with source.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
@@ -88,11 +104,7 @@ def analyze(source, info, rate, refresh=False, progress=None):
                 return saved
         except (KeyError, ValueError):
             pass
-    import onnxruntime as ort
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = min(os.cpu_count() or 4, 4)
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    model = ort.InferenceSession(str(CACHE / "rtmo-m.onnx"), options, providers=["CPUExecutionProvider"])
+    model = pose_model(os.name == "nt")
     name = model.get_inputs()[0].name
     w, h = info["width"], info["height"]
     scale = 640 / max(w, h)

@@ -10,6 +10,9 @@ sha=750d872151ff4652f02c738efc3a547e112ce9b688fe920bc17f948e8c3afdac
 for tool in ffmpeg ffprobe; do
     command -v "$tool" >/dev/null || { echo "未找到 $tool，请安装 FFmpeg" >&2; exit 1; }
 done
+if [[ ${1:-} == --setup && ${2:-} == --ai ]]; then
+    exec python3 -BX utf8 "$cd_here/ai_setup.py" --setup
+fi
 if [[ ${1:-} == --setup ]]; then
     [[ -x "$envdir/bin/python" ]] || python3 -m venv "$envdir"
     [[ -n ${PIP_CERT:-} || ! -f /etc/ssl/cert.pem ]] || export PIP_CERT=/etc/ssl/cert.pem
@@ -27,6 +30,9 @@ if [[ ${1:-} == --setup ]]; then
     fi
     echo "群舞直拍环境已就绪"
     exit 0
+fi
+if [[ -f "$HOME/.venv/video-cut-ai/.ready" && -x "$HOME/.venv/video-cut-ai/bin/python" ]]; then
+    envdir="$HOME/.venv/video-cut-ai"
 fi
 if [[ ! -x "$envdir/bin/python" || ! -s "$model" ]]; then
     echo "先执行 $0 --setup 安装本地依赖" >&2

@@ -1,6 +1,7 @@
 """One ffmpeg decode per batch. Move a separate, fixed-size crop for each view."""
 import json
 import math
+import secrets
 import subprocess
 import tempfile
 from pathlib import Path
@@ -87,6 +88,13 @@ def render(source, folder, info, rate, batch, encoder):
             part.rename(dest)
 
 
+def publish(tmp, parent):
+    # Windows cannot replace an existing directory, even an empty one.
+    folder = parent / ("群舞直拍-" + secrets.token_hex(8))
+    tmp.rename(folder)
+    return folder
+
+
 def export(source, parent, info, rate, views, manifest, encoder, size, progress=None):
     parent.mkdir(parents=True, exist_ok=True)
     # Publish all batches together. A failed job leaves no half-finished clips.
@@ -99,7 +107,6 @@ def export(source, parent, info, rate, views, manifest, encoder, size, progress=
                 progress(f"正在导出第 {start + 1}–{start + len(batch)} 条，共 {len(views)} 条")
             print(f"导出 {start + 1}–{start + len(batch)} / {len(views)}", flush=True)
             render(source, tmp, info, rate, batch, encoder)
-        folder = Path(tempfile.mkdtemp(prefix="群舞直拍-", dir=parent))
-        tmp.replace(folder)
+        folder = publish(tmp, parent)
     print(f"输出目录 {folder}", flush=True)
     return folder

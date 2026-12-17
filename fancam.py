@@ -36,16 +36,43 @@ class Project:
     views: list
     prepare: Callable
     save: Callable
+    quality: str = 'off'
 
 
 def build_project(source, args, mode, progress=None):
     from analysis import analyze, probe
     from camera import associate, observations
     from export import export, LABEL
+    quality = args.enhance
+    if "-" in mode:
+        quality, mode = mode.split("-", 1)
+    if quality != "off":
+        from importlib.util import find_spec
+        if not all(find_spec(dep) for dep in ("torch", "av", "cv2", "spandrel")):
+            raise ValueError("未安装 AI 环境。Windows 运行 setup-windows.cmd，Mac 执行 ./run --setup --ai")
     if progress:
         progress("正在读取视频")
     info = probe(source)
     print(f"{source.name} · {info['width']}×{info['height']} · {info['duration']:.2f} 秒")
+    if quality != "off" and info["colors"].get("color_transfer") in ("smpte2084", "arib-std-b67"):
+        raise ValueError("AI 增强仅支持 SDR。请关闭增强保留 HDR，或先转换为 SDR")
+
+    def save(views, report=None):
+        parent = args.output.expanduser().resolve()
+        if quality != "off":
+            from enhance.video import export_ai
+            return export_ai(source, parent, info, rate, views, manifest,
+                             quality, args.device, args.tile, report)
+        return export(source, parent, info, rate, views, manifest, args.encoder, args.batch, report)
+
+    if mode == "single":
+        if quality == "off":
+            raise ValueError("增强已有直拍时请选择快速或精细模式")
+        rate, anchor = info["fps"], 0
+        manifest = dict(version=1, info=info, rate=rate, anchor=anchor)
+        views = [dict(id=1, mode="single", w=info["width"], h=info["height"])]
+        return Project(source, info, rate, anchor, views, None, save, quality)
+
     data = analyze(source, info, min(args.rate, info["fps"]) if args.rate else None, args.refresh, progress)
     rate = data["rate"]
     if progress:
@@ -65,11 +92,8 @@ def build_project(source, args, mode, progress=None):
                     anchor=anchor, missing=gaps)
     def prepare(settings):
         return make_views(people, info, rate, settings)
-    def save(views, report=None):
-        return export(source, args.output.expanduser().resolve(), info, rate, views, manifest,
-                      args.encoder, args.batch, report)
     views = prepare(choices)
-    return Project(source, info, rate, anchor, views, prepare, save)
+    return Project(source, info, rate, anchor, views, prepare, save, quality)
 
 
 def main():
@@ -77,7 +101,13 @@ def main():
     parser.add_argument("video", type=Path, nargs="?")
     parser.add_argument("-o", "--output", type=Path, default=Path.home() / "Desktop",
                         help="父目录，每次新建独立文件夹")
-    parser.add_argument("--mode", choices=["full", "close", "both"], default="both")
+    parser.add_argument("--mode", choices=["full", "close", "both", "single"], default="both",
+                        help="single 用于已有个人直拍，保留完整画面")
+    parser.add_argument("--enhance", choices=["off", "fast", "detail"], default="off",
+                        help="AI 超分，fast 快速，detail 多帧精细，默认关闭")
+    parser.add_argument("--device", choices=["auto", "cuda", "mps", "cpu"], default="auto")
+    parser.add_argument("--tile", choices=[128, 160, 192, 256, 320, 384], type=int, default=320,
+                        help="AI 分块大小，显存不足时建议 160")
     parser.add_argument("--rate", type=float, help="每秒分析帧数，默认 8，有更密的已有结果时复用")
     parser.add_argument("--people", type=int, help="指定舞者总数，默认自动估计")
     parser.add_argument("--only", type=int, nargs="+", help="仅输出指定编号")
@@ -91,6 +121,8 @@ def main():
         parser.error("请提供本地视频，或用 --edit 打开选片页面")
     if (args.rate is not None and not 1 <= args.rate <= 60) or (args.people is not None and args.people < 1):
         parser.error("需要 1–60 的分析帧率和正数人数")
+    if args.mode == "single" and (args.edit or args.only or args.people):
+        parser.error("已有直拍增强无需取景，请去掉 --edit、--only 和 --people")
     project = None
     if args.video:
         source = args.video.expanduser().resolve(strict=True)

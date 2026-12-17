@@ -1,0 +1,4 @@
+*.cmd text eol=crlf
+*.command text eol=lf
+run text eol=lf
+install-app text eol=lf

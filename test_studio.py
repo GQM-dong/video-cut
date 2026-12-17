@@ -107,3 +107,18 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.call("video/" + key)[0], 404)
         self.assertEqual(self.call("export/" + key, data["views"])[0], 409)
         self.assertEqual(len(list(self.root.iterdir())), 1)
+
+    def test_ai_import_and_selected_async_export(self):
+        self.assertEqual(self.call("import/detail-edit", MOVIE)[0], 202)
+        self.assertEqual(self.finish(), "ready")
+        key, p = self.studio.current
+        p.quality = "detail"
+        self.assertEqual(self.call("export/" + key, p.views)[0], 202)
+        self.assertEqual(self.finish(), "exported")
+        self.assertEqual(self.call("state")[1]["quality"], "detail")
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.call("import/fast-single", MOVIE)[0], 202)
+        self.assertEqual(self.finish(), "done")
+        self.assertFalse(list(self.root.iterdir()))
+        for mode in ("fast-single/../x", "single", "bad-full", "detail-bad"):
+            self.assertEqual(self.call("import/" + mode, MOVIE)[0], 400)

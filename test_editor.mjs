@@ -108,3 +108,25 @@ test('invalid input and processing failure allow another selection', async () =>
   assert.equal(elements.choose.disabled,false);
   assert.equal(elements.meter.hidden,true);
 });
+
+test('direct AI enhancement keeps the entire video and skips preview', async () => {
+  const {elements,requests,document} = await boot('http://127.0.0.1:9000/session/', route => {
+    if(route==='state')return Response.json({job:{stage:'idle'}});
+    if(route==='status')return Response.json({stage:'done',count:1,folder:'Desktop/test'});
+    return Response.json({accepted:true},{status:202});
+  });
+  elements.format.value='single';
+  elements.quality.value='off';
+  elements.format.onchange();
+  assert.equal(elements.quality.value,'detail');
+  await document.ondrop({preventDefault(){},dataTransfer:{files:[{name:'01.mp4',size:125}]}});
+  assert.ok(requests[1].endsWith('/import/detail-single'));
+  assert.equal(elements.video.src,undefined);
+  assert.equal(elements.quality.disabled,false);
+  assert.match(elements.notice.textContent,/处理完成.*1/);
+  elements.quality.value='fast';
+  elements.format.value='full';
+  elements.file.files=[{name:'group.mov',size:234}];
+  await elements.file.onchange();
+  assert.ok(requests[3].endsWith('/import/fast-full'));
+});
