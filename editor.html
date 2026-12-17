@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>群舞直拍 · 取景室</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--ink:#f3f3eb;--faint:#a6aba8;--green:#bcee83;--line:#393c39}
+body{margin:0;background:#151716;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:1390px;margin:auto;padding:26px 4vw 56px}
+#launch{max-width:620px;margin:12vh auto;padding:32px;border:1px solid var(--line);border-radius:12px;background:#1d201e}
+#launch p{margin-top:14px}#launch strong{color:var(--green)}
+header,.row,footer,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:23px;letter-spacing:.08em}h2{font-size:16px}
+small,#meta,output{font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
+button{font:inherit;padding:7px 15px;border-radius:8px;cursor:pointer;background:#2c302e;border:1px solid var(--line);color:inherit}
+button[aria-pressed=true]{border-color:var(--green);color:var(--green)}
+button:hover{filter:brightness(1.15)}button:disabled{opacity:.55;cursor:wait}
+#save,#choose{background:var(--green);border-color:var(--green);color:#182817;font-weight:600}
+#importer{max-width:820px;margin:clamp(12px,10vh,130px) auto 0}
+#importer header small{display:flex;align-items:center;gap:7px}
+#importer header small:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
+#drop{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;margin:22px 0 18px;padding:clamp(36px,8vh,80px) 16px;border:1px dashed #636a63;border-radius:16px;background:#1d201e}
+#drop svg{color:var(--green)}
+#drop h2{font-size:20px}
+#drop small{display:block;margin-top:4px}
+#drop.drag{border-color:var(--green);background:#253021}
+#choose{padding:9px 24px;margin-top:6px}
+#format{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#252825;color:var(--ink);font:inherit}
+#importer label{margin:0}
+#notice{margin-top:22px;overflow-wrap:anywhere;color:var(--green)}
+#notice[data-error=true]{color:#ffbda7}
+#meter{display:block;width:100%;height:7px;margin-top:10px;accent-color:var(--green)}
+#importer.compact{margin-top:0;max-width:1390px;padding-bottom:0}
+.compact #drop{padding:12px;flex-direction:row;justify-content:center;margin:12px 0}
+.compact #drop svg,.compact #drop small{display:none}
+.compact #drop h2{font-size:15px}
+.compact #choose{margin:0;padding:6px 14px}
+.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(295px,1fr);gap:26px;margin:24px 0}
+video{width:100%;display:block;background:#090a09;border-radius:10px}
+section.controls{border:1px solid var(--line);background:#1d201e;padding:18px 20px;border-radius:12px}
+#names{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+input[type=range]{width:100%;accent-color:var(--green);margin:6px 0}
+input[type=checkbox]{accent-color:var(--green);width:17px;height:17px;vertical-align:middle;margin-right:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:16px;margin-top:14px}
+figure{margin:0;cursor:pointer}canvas{width:100%;max-height:46vh;display:block;object-fit:contain;background:#101210;border-radius:8px}
+figcaption{display:flex;justify-content:space-between;align-items:center;margin:8px 0 0}
+figcaption label{margin:0;gap:0}figure.selected canvas{outline:2px solid var(--green)}
+footer{border-top:1px solid var(--line);padding-top:18px;margin-top:24px}
+#status{word-break:break-all;max-width:100%;color:var(--green)}
+@media(max-width:780px){.layout{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.actions{gap:6px}}
+</style>
+<main id="launch">
+  <h1>群舞直拍</h1>
+  <p id="reason" role="status">正在连接本机取景服务…</p>
+  <div id="instructions" hidden>
+    <p>请双击桌面的 <strong>群舞直拍.app</strong>，在新打开的页面选择或拖入视频。处理期间请保持应用运行。</p>
+  </div>
+</main>
+<main id="importer" hidden>
+  <header><h1>群舞直拍</h1><small>本机处理</small></header>
+  <section id="drop">
+    <svg aria-hidden="true" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 16V8h9m22 0h9v8M4 32v8h9m22 0h9v-8M24 33V15m-7 7 7-7 7 7"/>
+    </svg>
+    <div><h2>将群舞视频拖到这里</h2><small>支持 MP4、MOV、M4V，每次处理一个视频</small></div>
+    <input id="file" type="file" accept=".mp4,.mov,.m4v,video/mp4,video/quicktime,video/x-m4v" hidden>
+    <button id="choose" type="button">选择视频</button>
+  </section>
+  <div class="row">
+    <label for="format">导出方式
+      <select id="format">
+        <option value="both">全身 + 近景</option>
+        <option value="full">仅全身 · 3:4</option>
+        <option value="close">仅近景 · 9:16</option>
+        <option value="edit">手动调整后导出</option>
+      </select>
+    </label>
+    <small id="hint">选片后自动按人导出到桌面，原片不变。</small>
+  </div>
+  <p id="notice" role="status"></p>
+  <progress id="meter" aria-label="处理进度" max="100" hidden></progress>
+</main>
+<main id="editor" hidden>
+  <div id="meta"></div>
+  <div class="layout">
+    <div><video id="video" playsinline controls preload="auto"></video></div>
+    <section class="controls">
+      <div class="row"><h2>调整取景</h2><button id="reset">还原当前镜头</button></div>
+      <div id="names"></div>
+      <label for="zoom">人物大小<output id="zoomOut"></output></label><input id="zoom" type="range" min="60" max="160" value="100">
+      <label for="dx">左右移动<output id="dxOut"></output></label><input id="dx" type="range" min="-50" max="50" value="0">
+      <label for="dy">上下移动<output id="dyOut"></output></label><input id="dy" type="range" min="-50" max="50" value="0">
+    </section>
+  </div>
+  <div class="row"><h2>同步预览</h2><div class="actions" id="modes"></div></div>
+  <div class="grid" id="grid"></div>
+  <footer>
+    <div class="actions" id="selectGroup">
+      <button data-pick="all">全部选中</button>
+      <button data-pick="mode">只选当前画幅</button>
+      <button data-pick="one">只选当前镜头</button>
+    </div>
+    <div class="actions"><small id="summary"></small><button id="save" disabled>导出</button></div>
+  </footer>
+  <small>每次导出都会新建文件夹，原片不变。</small>
+  <p id="status" role="status"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id), video=$('video'), names={full:'全身 · 3:4',close:'近景 · 9:16'};
+let state,mode,current,saving=false,serial=0,timer,pending=false,busy=false;
+const ids=['zoom','dx','dy'];
+const number=i=>String(i).padStart(2,'0');
+function settings(v){return {id:v.id,mode:v.mode,zoom:v.zoom,dx:v.dx,dy:v.dy}}
+function showLauncher(reason){
+  $('importer').hidden=true;
+  $('editor').hidden=true;
+  $('launch').hidden=false;
+  $('reason').textContent=reason;
+  $('instructions').hidden=false;
+}
+async function request(url,body,binary=false){
+  let r;
+  try{
+    const options={};
+    if(body!==undefined){
+      options.method='POST';
+      options.headers={'Content-Type':binary?'application/octet-stream':'application/json'};
+      options.body=binary?body:JSON.stringify(body);
+    }
+    r=await fetch(url,options);
+  }catch{
+    throw Error('无法连接本机服务。请重新打开桌面的「群舞直拍.app」。');
+  }
+  if(!r.headers.get('content-type')?.includes('application/json')){
+    throw Error('当前地址无法连接本机取景服务。');
+  }
+  const data=await r.json(); if(!r.ok)throw Error(data.error);return data;
+}
+function counts(){
+  const n=state.views.filter(v=>v.enabled).length;
+  $('summary').textContent=['full','close'].map(m=>names[m].split(' ')[0]+' '+state.views.filter(v=>v.enabled&&v.mode===m).length).join(' · ');
+  $('save').disabled=saving||!n||pending;
+  $('save').textContent=saving?'正在导出…':'导出 '+n+' 条直拍';
+}
+function draw(){
+  if(!state||video.readyState<2)return;
+  const at=video.currentTime*state.rate;
+  for(const v of state.views){
+    if(v.mode!==mode)continue;
+    const i=Math.min(v.xy.length-1,Math.floor(at)),a=v.xy[i],b=v.xy[i+1]||a;
+    const [x,y]=a.map((pos,j)=>Math.round(pos+(b[j]-pos)*(at-i)));
+    v.canvas.getContext('2d').drawImage(video,x,y,v.w,v.h,0,0,v.canvas.width,v.canvas.height);
+  }
+}
+function select(v){
+  current=v;
+  for(const k of ids){$(k).value=Math.round(v[k]*100);$(k+'Out').textContent=$(k).value+'%'}
+  for(const item of state.views.filter(x=>x.mode===mode)){
+    item.panel.classList.toggle('selected',item===v);
+    item.button.setAttribute('aria-pressed',item===v);
+  }
+}
+function switchMode(m){
+  mode=m;$('grid').replaceChildren();$('names').replaceChildren();
+  for(const btn of $('modes').children)btn.setAttribute('aria-pressed',btn.value===mode);
+  const shown=state.views.filter(v=>v.mode===m);
+  for(const v of shown){
+    const btn=document.createElement('button');btn.textContent=number(v.id);btn.onclick=()=>select(v);
+    $('names').append(btn);v.button=btn;
+    const box=document.createElement('figure'), canvas=document.createElement('canvas');
+    canvas.width=mode==='full'?540:360;canvas.height=mode==='full'?720:640;
+    canvas.onclick=()=>select(v);
+    const caption=document.createElement('figcaption'),label=document.createElement('label'),check=document.createElement('input');
+    check.type='checkbox';check.checked=v.enabled;check.onchange=()=>{v.enabled=check.checked;counts()};
+    label.append(check,'舞者 '+number(v.id));caption.append(label);
+    v.size=document.createElement('small');v.size.textContent=v.w+' × '+v.h;caption.append(v.size);
+    v.canvas=canvas;v.panel=box;box.append(canvas,caption);$('grid').append(box);
+  }
+  select(shown.find(v=>v.id===current?.id)||shown[0]);draw();
+}
+function adjust(){
+  const v=current,rev=++serial;
+  for(const k of ids){v[k]=+$(k).value/100;$(k+'Out').textContent=$(k).value+'%'}
+  pending=true;counts();clearTimeout(timer);
+  timer=setTimeout(async()=>{
+    try{
+      const result=await request('plan/'+state.key,state.views.map(settings));
+      if(rev!==serial)return;
+      result.views.forEach((p,i)=>{
+        const item=state.views[i];Object.assign(item,p);
+        if(item.size)item.size.textContent=item.w+' × '+item.h;
+      });
+      pending=false;draw();counts();
+    }catch(e){if(rev===serial)$('status').textContent=e.message}
+  },70);
+}
+$('save').onclick=async()=>{
+  saving=true;video.pause();counts();lockInput(true);$('status').textContent='正在保存直拍…';
+  try{
+    const result=await request('export/'+state.key,state.views.filter(v=>v.enabled).map(settings));
+    $('status').textContent='已保存到 '+result.folder;
+  }catch(e){$('status').textContent='导出失败 · '+e.message}
+  finally{saving=false;counts();lockInput(false)}
+};
+function initEditor(data){
+  state=data;
+  $('modes').replaceChildren();
+  $('status').textContent='';
+  const {width,height,duration}=state.info;
+  $('meta').textContent=width+' × '+height+'   /   '+duration.toFixed(1)+' 秒   /   本机处理';
+  for(const v of state.views)v.enabled=true;
+  for(const m of new Set(state.views.map(v=>v.mode))){
+    const btn=document.createElement('button');btn.value=m;btn.textContent=names[m];btn.onclick=()=>switchMode(m);$('modes').append(btn);
+  }
+  switchMode(state.views[0].mode);counts();
+  for(const btn of $('selectGroup').children)btn.onclick=()=>{
+    const pick=btn.dataset.pick;
+    for(const v of state.views)v.enabled=pick==='all'||(pick==='mode'?v.mode===mode:v===current);
+    switchMode(mode);counts();
+  };
+  for(const k of ids)$(k).oninput=adjust;
+  $('reset').onclick=()=>{$('zoom').value=100;$('dx').value=0;$('dy').value=0;adjust()};
+  video.onloadeddata=()=>{if(state){video.currentTime=state.anchor/state.rate;draw()}};
+  video.onseeked=draw;video.onpause=draw;
+  video.onplay=()=>{function tick(){draw();if(!video.paused)requestAnimationFrame(tick)}tick()};
+  video.onerror=()=>{$('status').textContent='浏览器无法解码此原片，仍可直接导出。'};
+  $('importer').classList.toggle('compact',true);
+  $('editor').hidden=false;
+  video.src='video/'+state.key;
+}
+function clearEditor(){
+  if(!state)return;
+  clearTimeout(timer);serial++;pending=false;
+  state=current=null;
+  video.pause();video.removeAttribute('src');video.load();
+  for(const id of ['names','grid','modes'])$(id).replaceChildren();
+  $('editor').hidden=true;
+  $('importer').classList.toggle('compact',false);
+}
+function lockInput(locked){
+  busy=locked;
+  for(const id of ['file','format','choose'])$(id).disabled=locked;
+  $('editor').inert=locked;
+  $('choose').textContent=locked?'处理中…':'选择视频';
+  $('meter').hidden=!locked;
+  $('meter').removeAttribute('value');
+}
+function notice(message,error=false){
+  $('notice').textContent=message;
+  $('notice').dataset.error=String(error);
+}
+async function follow(job,fileName=''){
+  while(job.stage==='running'){
+    notice(fileName+job.message+(job.percent==null?'':' '+job.percent+'%'));
+    if(job.percent==null)$('meter').removeAttribute('value');
+    else $('meter').value=job.percent;
+    await new Promise(resolve=>setTimeout(resolve,600));
+    job=await request('status');
+  }
+  if(job.stage==='error')throw Error(job.message);
+  if(job.stage==='done'){
+    clearEditor();
+    notice('处理完成，已保存 '+job.count+' 条直拍到 '+job.folder);
+  }else if(job.stage==='ready'){
+    const data=await request('state');
+    clearEditor();
+    if(data.views)initEditor(data);
+    notice(job.message);
+  }
+}
+async function importVideo(files){
+  if(busy)return;
+  if(files.length!==1)return notice('请一次选择一个视频。',true);
+  const file=files[0];
+  if(!file.size||!/[.](mp4|mov|m4v)$/i.test(file.name))return notice('请选择非空的 MP4、MOV 或 M4V 视频。',true);
+  lockInput(true);
+  if(state)video.pause();
+  notice('正在导入 '+file.name);
+  try{
+    await request('import/'+$('format').value,file,true);
+    await follow(await request('status'),file.name+' · ');
+  }catch(e){notice(e.message,true)}
+  finally{lockInput(false)}
+}
+async function start(){
+  const data=await request('state');
+  if(!data.job)throw Error('此页面使用旧版服务，请打开新版应用。');
+  $('launch').hidden=true;
+  $('importer').hidden=false;
+  $('choose').onclick=()=>$('file').click();
+  $('format').onchange=()=>{$('hint').textContent=$('format').value==='edit'?'分析完成后，可调整取景并勾选镜头。':'选片后自动按人导出到桌面，原片不变。'};
+  $('file').onchange=()=>{
+    const files=Array.from($('file').files);
+    $('file').value='';
+    if(files.length)return importVideo(files);
+  };
+  document.ondragover=e=>{
+    e.preventDefault();
+    e.dataTransfer.dropEffect=busy?'none':'copy';
+    $('drop').classList.toggle('drag',!busy);
+  };
+  document.ondragleave=e=>{if(!e.relatedTarget)$('drop').classList.toggle('drag',false)};
+  document.ondrop=e=>{
+    e.preventDefault();
+    $('drop').classList.toggle('drag',false);
+    return importVideo(e.dataTransfer.files);
+  };
+  if(data.views)initEditor(data);
+  if(data.job.stage==='ready')return;
+  lockInput(data.job.stage==='running');
+  try{await follow(data.job)}
+  catch(e){notice(e.message,true)}
+  finally{lockInput(false)}
+}
+if(location.protocol==='file:'){
+  showLauncher('本地 HTML 文件无法启动视频处理服务。');
+}else{
+  start().catch(e=>showLauncher(e.message));
+}
+</script>
+</html>

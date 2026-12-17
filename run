@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd_here="$(cd "$(dirname "$0")" && pwd)"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+envdir="$HOME/.venv/dance-fancam"
+cache="$HOME/.cache/dance-fancam"
+model="$cache/rtmo-m.onnx"
+sha=750d872151ff4652f02c738efc3a547e112ce9b688fe920bc17f948e8c3afdac
+for tool in ffmpeg ffprobe; do
+    command -v "$tool" >/dev/null || { echo "未找到 $tool，请安装 FFmpeg" >&2; exit 1; }
+done
+if [[ ${1:-} == --setup ]]; then
+    [[ -x "$envdir/bin/python" ]] || python3 -m venv "$envdir"
+    [[ -n ${PIP_CERT:-} || ! -f /etc/ssl/cert.pem ]] || export PIP_CERT=/etc/ssl/cert.pem
+    "$envdir/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: \
+        numpy==2.2.6 scipy==1.16.3 onnxruntime==1.23.2
+    mkdir -p "$cache"
+    if ! echo "$sha  $model" | shasum -a 256 --check --status 2>/dev/null; then
+        work=$(mktemp -d "$cache/setup.XXXXXXXX")
+        trap 'rm -f "$work/model.zip" "$work/model.onnx"; rmdir "$work"' EXIT
+        curl -q -fsSL --proto '=https' --retry 3 --connect-timeout 20 \
+            'https://download.openmmlab.com/mmpose/v1/projects/rtmo/onnx_sdk/rtmo-m_16xb16-600e_body7-640x640-39e78cc4_20231211.zip' -o "$work/model.zip"
+        unzip -p "$work/model.zip" end2end.onnx > "$work/model.onnx"
+        echo "$sha  $work/model.onnx" | shasum -a 256 --check
+        mv "$work/model.onnx" "$model"
+    fi
+    echo "群舞直拍环境已就绪"
+    exit 0
+fi
+if [[ ! -x "$envdir/bin/python" || ! -s "$model" ]]; then
+    echo "先执行 $0 --setup 安装本地依赖" >&2
+    exit 1
+fi
+exec "$envdir/bin/python" -BX utf8 "$cd_here/fancam.py" "$@"

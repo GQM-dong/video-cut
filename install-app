@@ -1,0 +1,40 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+name="群舞直拍.app"
+parent="${1:-$HOME/Desktop}"
+dest="$parent/$name"
+identifier=local.dance-fancam.studio
+if [[ -e "$dest" || -L "$dest" ]]; then
+    if [[ -L "$dest" || "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$dest/Contents/Info.plist" 2>/dev/null || true)" != "$identifier" ]]; then
+        echo "同名文件已存在，请先检查 $dest" >&2
+        exit 1
+    fi
+fi
+temp=$(mktemp -d "${TMPDIR:-/tmp}/dance-build.XXXXXXXX")
+trap 'rm -rf "$temp"' EXIT
+bundle="$temp/$name"
+contents="$bundle/Contents"
+mkdir -p "$contents"/{MacOS,Resources}
+swiftc -swift-version 5 -target "$(uname -m)-apple-macosx13.0" -O Launcher.swift -o "$contents/MacOS/DanceFancam"
+cp run analysis.py camera.py editor.py editor.html export.py fancam.py "$contents/Resources/"
+cat > "$contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$identifier</string>
+<key>CFBundleExecutable</key><string>DanceFancam</string>
+<key>CFBundleName</key><string>群舞直拍</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>NSDesktopFolderUsageDescription</key><string>将每个人的直拍视频保存到桌面的新文件夹。</string>
+</dict></plist>
+PLIST
+codesign --force --sign - "$bundle"
+codesign --verify --strict "$bundle"
+"$contents/MacOS/DanceFancam" --check
+ditto "$bundle" "$dest"
+codesign --verify --strict "$dest"
+echo "已安装到 $dest"
